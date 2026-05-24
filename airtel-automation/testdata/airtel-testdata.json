@@ -1,0 +1,40 @@
+{
+  "validMobileNumbers": [
+    "9876543210",
+    "8765432109",
+    "7654321098"
+  ],
+  "invalidMobileNumbers": [
+    { "number": "123",          "reason": "too short" },
+    { "number": "12345678901",  "reason": "too long" },
+    { "number": "abcdefghij",   "reason": "non-numeric" },
+    { "number": "1234567890",   "reason": "starts with invalid digit (1)" },
+    { "number": "2345678901",   "reason": "starts with invalid digit (2)" },
+    { "number": "",             "reason": "empty" },
+    { "number": "   ",          "reason": "whitespace only" },
+    { "number": "9999999999",   "reason": "valid format but test number" }
+  ],
+  "validAccountNumbers": [
+    "AIR0001234567",
+    "AIR9876543210"
+  ],
+  "pageContent": {
+    "expectedTitle":    "Airtel",
+    "pageHeadingText":  "Postpaid Bill Pay",
+    "footerText":       "Airtel",
+    "navLinks": [
+      "Postpaid",
+      "Prepaid",
+      "Broadband"
+    ]
+  },
+  "seoData": {
+    "metaDescriptionKeywords": ["airtel", "postpaid", "bill", "pay"],
+    "ogTitle":  "Airtel Postpaid Bill Pay",
+    "ogType":   "website"
+  },
+  "performance": {
+    "maxPageLoadTimeMs":  5000,
+    "maxApiResponseMs":   3000
+  }
+}

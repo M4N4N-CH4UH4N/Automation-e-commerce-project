@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Test output
+allure-results/
+allure-report/
+playwright-report/
+test-results/
+
+# Environment files (never commit credentials)
+config/env/*.env
+!config/env/staging.env.example
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.iml
+
+# Logs
+*.log
+
+# Playwright
+/test-results/
+/playwright/.cache/

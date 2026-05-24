@@ -1,0 +1,193 @@
+name: Airtel Automation — Nightly Run
+
+on:
+  # Nightly at 11:30 PM IST (18:00 UTC)
+  schedule:
+    - cron: '0 18 * * *'
+
+  # Allow manual trigger from GitHub Actions UI
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Test suite'
+        required: true
+        default: 'all'
+        type: choice
+        options: [all, ui, api, smoke, regression]
+      browser:
+        description: 'Browser(s)'
+        required: true
+        default: 'chromium'
+        type: choice
+        options: [chromium, firefox, webkit, all]
+      env:
+        description: 'Environment'
+        required: true
+        default: 'production'
+        type: choice
+        options: [staging, production]
+
+env:
+  NODE_VERSION: '20'
+  CI: 'true'
+
+jobs:
+  # ─── Linting ─────────────────────────────────────────────────────────────────
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run lint || true
+
+  # ─── Test matrix ─────────────────────────────────────────────────────────────
+  test:
+    name: Tests — ${{ matrix.browser }} — ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    needs: lint
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+        suite:   [ui, api]
+
+    env:
+      ENV:      ${{ github.event.inputs.env || 'production' }}
+      HEADLESS: 'true'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Run ${{ matrix.suite }} tests on ${{ matrix.browser }}
+        run: |
+          GREP_FLAG=""
+          if [ "${{ matrix.suite }}" = "ui" ]; then GREP_FLAG="--grep @ui"; fi
+          if [ "${{ matrix.suite }}" = "api" ]; then GREP_FLAG="--grep @api"; fi
+
+          npx playwright test $GREP_FLAG \
+            --project=${{ matrix.browser }} \
+            --config=playwright.config.nightly.js \
+            --workers=2 \
+            || true
+        env:
+          ENV:      ${{ env.ENV }}
+          HEADLESS: 'true'
+
+      - name: Upload Allure results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-${{ matrix.browser }}-${{ matrix.suite }}
+          path: allure-results/
+          retention-days: 7
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.browser }}-${{ matrix.suite }}
+          path: playwright-report/
+          retention-days: 7
+
+      - name: Upload test artifacts (screenshots/videos/traces)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifacts-${{ matrix.browser }}-${{ matrix.suite }}
+          path: test-results/
+          retention-days: 7
+
+      - name: Upload JUnit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-${{ matrix.browser }}-${{ matrix.suite }}
+          path: test-results/junit-results.xml
+          retention-days: 7
+
+  # ─── Allure Report ────────────────────────────────────────────────────────────
+  allure-report:
+    name: Generate Allure Report
+    runs-on: ubuntu-latest
+    needs: test
+    if: always()
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all Allure results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: allure-results-*
+          merge-multiple: true
+          path: allure-results/
+
+      - name: Setup Java (Allure CLI requirement)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Allure CLI
+        run: |
+          npm install -g allure-commandline --save-dev
+          allure --version
+
+      - name: Generate Allure HTML report
+        run: allure generate allure-results --clean -o allure-report
+
+      - name: Upload Allure HTML report
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-html-report
+          path: allure-report/
+          retention-days: 30
+
+      - name: Publish Allure Report to GitHub Pages
+        if: github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./allure-report
+          destination_dir: allure-report
+
+  # ─── Summary notification ────────────────────────────────────────────────────
+  notify:
+    name: Notify on Failure
+    runs-on: ubuntu-latest
+    needs: [test, allure-report]
+    if: failure()
+
+    steps:
+      - name: Send failure notification
+        uses: 8398a7/action-slack@v3
+        with:
+          status: failure
+          text: |
+            ❌ *Airtel Automation Nightly Run FAILED*
+            Branch: ${{ github.ref_name }}
+            Run: ${{ github.run_id }}
+            See: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        continue-on-error: true

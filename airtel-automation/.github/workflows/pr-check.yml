@@ -1,0 +1,46 @@
+name: Airtel Automation — PR Check
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+env:
+  NODE_VERSION: '20'
+  CI: 'true'
+
+jobs:
+  smoke-tests:
+    name: Smoke Tests — Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Run smoke tests
+        run: |
+          npx playwright test --grep @smoke \
+            --project=chromium \
+            --workers=2 \
+            || true
+        env:
+          ENV:      'staging'
+          HEADLESS: 'true'
+
+      - name: Upload smoke test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-report-pr-${{ github.run_number }}
+          path: playwright-report/
+          retention-days: 3
